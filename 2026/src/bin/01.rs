@@ -1,5 +1,5 @@
-use counter::Counter;
 use anyhow::*;
+use std::collections::HashMap;
 use std::fs::File;
 use std::io::{BufRead, BufReader};
 use code_timing_macros::time_snippet;
@@ -10,10 +10,39 @@ const DAY: &str = "01";
 const SAMPLE_FILE: &str = concatcp!("samples/", DAY, ".txt");
 const INPUT_FILE: &str = concatcp!("input/", DAY, ".txt");
 
-fn count_ids<R: BufRead>(reader: R) -> Result<Counter<i32>> {
-    reader.lines().map(|line| {
-        Ok(line?.parse::<i32>()?)
-    }).collect()
+fn top((id1, count1): (i32, usize), (id2, count2): (i32, usize)) -> bool {
+    count1 > count2 || (count1 == count2 && id1 < id2)
+}
+
+fn bottom((id1, count1): (i32, usize), (id2, count2): (i32, usize)) -> bool {
+    count1 < count2 || (count1 == count2 && id1 < id2)
+}
+
+fn select_ids<R, F>(reader: R, k: usize, ordering: F) -> Result<Vec<(i32, usize)>>
+where
+    R: BufRead,
+    F: Fn((i32, usize), (i32, usize)) -> bool,
+{
+    let mut counts = HashMap::<i32, usize>::new();
+    for line in reader.lines() {
+        let id = line?.parse::<i32>()?;
+        *counts.entry(id).or_default() += 1;
+    }
+
+    ensure!(counts.len() >= k, "expected at least {k} distinct IDs");
+
+    let mut top = Vec::with_capacity(k);
+    for entry in counts {
+        let slot = top.iter().position(|&entry2| ordering(entry, entry2)).unwrap_or(top.len());
+        if slot < k {
+            if top.len() == k {
+                top.pop();
+            }
+            top.insert(slot, entry);
+        }
+    }
+
+    Ok(top)
 }
 
 fn main() -> Result<()> {
@@ -23,17 +52,8 @@ fn main() -> Result<()> {
     println!("=== Part 1 ===");
 
     fn part1<R: BufRead>(reader: R) -> Result<i32> {
-        let counts = count_ids(reader)?;
-        ensure!(counts.len() >= 3, "expected at least three distinct IDs");
-        let answer = counts.most_common_ordered()
-            .into_iter()
-            .take(3)
-            .map(|(id, _)| id)
-            .product();
-
-        Ok(answer)
+        Ok(select_ids(reader, 3, top)?.into_iter().map(|(id, _)| id).product())
     }
-
 
     let sample_file = BufReader::new(File::open(SAMPLE_FILE)?);
     let sample = part1(sample_file)?;
@@ -48,16 +68,7 @@ fn main() -> Result<()> {
     println!("\n=== Part 2 ===");
 
     fn part2<R: BufRead>(reader: R) -> Result<i32> {
-        let counts = count_ids(reader)?;
-        ensure!(counts.len() >= 3, "expected at least three distinct IDs");
-        let answer = counts.most_common_ordered()
-            .into_iter()
-            .rev()
-            .take(3)
-            .map(|(id, _)| id)
-            .product();
-
-        Ok(answer)
+        Ok(select_ids(reader, 3, bottom)?.into_iter().map(|(id, _)| id).product())
     }
 
     let sample_file = BufReader::new(File::open(SAMPLE_FILE)?);
