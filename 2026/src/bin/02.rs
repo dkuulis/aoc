@@ -21,6 +21,19 @@ const SAMPLE_FILE_H: &str = concatcp!("samples/", DAY, "h.txt");
 const INPUT_FILE: &str = concatcp!("input/", DAY, ".txt");
 
 const SEQ: &str = "roygbv";
+const CYCLE_LEN: usize = SEQ.len();
+
+fn parse_waypoints<R: BufRead>(reader: R) -> Result<Vec<usize>> {
+    let decode = SEQ.chars().enumerate().map(|(i, c)| (c, i)).collect::<HashMap<_, _>>();
+    let waypoints = io::read_to_string(reader)?;
+    Ok(waypoints.trim().chars().map(|c| decode[&c]).collect())
+}
+
+fn advance(position: usize, waypoint: usize) -> usize {
+    let repeat = position / CYCLE_LEN;
+    let wrap = usize::from(position % CYCLE_LEN >= waypoint);
+    (repeat + wrap) * CYCLE_LEN + waypoint
+}
 
 fn main() -> Result<()> {
     start_day(DAY);
@@ -29,27 +42,18 @@ fn main() -> Result<()> {
     println!("=== Part 1 ===");
 
     fn part1<R: BufRead>(reader: R) -> Result<usize> {
-        let decode = SEQ.chars().enumerate().map(|e| (e.1, e.0)).collect::<HashMap<_, _>>();
-
-        let waypoints = io::read_to_string(reader)?;
-        let indices = waypoints.chars().map(|c| decode[&c]);
-
-        let end = indices.fold(0, |position, waypoint| {
-            let letter = position % 6;
-            let repeat = position / 6;
-            let delta = usize::from(letter >= waypoint);
-            let result = (repeat + delta) * 6 + waypoint;
-
-            result
-        });
-
-        Ok(end)
+        Ok(parse_waypoints(reader)?.into_iter().fold(0, advance))
     }
 
-    assert_eq!(11, part1(BufReader::new(File::open(SAMPLE_FILE_A)?))?);
-    assert_eq!(30, part1(BufReader::new(File::open(SAMPLE_FILE_B)?))?);
-    assert_eq!(35, part1(BufReader::new(File::open(SAMPLE_FILE_C)?))?);
-    assert_eq!(16, part1(BufReader::new(File::open(SAMPLE_FILE_D)?))?);
+    for (path, expected) in [
+        (SAMPLE_FILE_A, 11),
+        (SAMPLE_FILE_B, 30),
+        (SAMPLE_FILE_C, 35),
+        (SAMPLE_FILE_D, 16),
+    ] {
+        let actual = part1(BufReader::new(File::open(path)?))?;
+        assert_eq!(expected, actual, "sample: {path}");
+    }
 
     let input_file = BufReader::new(File::open(INPUT_FILE)?);
     let result = time_snippet!(part1(input_file)?);
@@ -60,13 +64,9 @@ fn main() -> Result<()> {
     println!("\n=== Part 2 ===");
 
     fn part2<R: BufRead>(reader: R) -> Result<usize> {
-        let decode = SEQ.chars().enumerate().map(|e| (e.1, e.0)).collect::<HashMap<_, _>>();
-
-        let waypoints = io::read_to_string(reader)?;
-        let indices = waypoints.chars().map(|c| decode[&c]);
-
-        let mut counts = [0usize;6];
-        indices.for_each(|i| counts[i] += 1);
+        let indices = parse_waypoints(reader)?;
+        let mut counts = [0usize; CYCLE_LEN];
+        indices.into_iter().for_each(|i| counts[i] += 1);
 
         let position = [0, 5, 4, 3, 2, 1]
             .into_iter()
@@ -76,20 +76,21 @@ fn main() -> Result<()> {
                     return position;
                 }
 
-                let letter = position % 6;
-                let repeat = position / 6;
-                let delta = usize::from(letter >= waypoint);
-
-                (repeat + delta + count - 1) * 6 + waypoint
+                advance(position, waypoint) + (count - 1) * CYCLE_LEN
             });
 
         Ok(position)
     }
 
-    assert_eq!(32, part2(BufReader::new(File::open(SAMPLE_FILE_E)?))?);
-    assert_eq!(33, part2(BufReader::new(File::open(SAMPLE_FILE_F)?))?);
-    assert_eq!(55, part2(BufReader::new(File::open(SAMPLE_FILE_G)?))?);
-    assert_eq!(103, part2(BufReader::new(File::open(SAMPLE_FILE_H)?))?);
+    for (path, expected) in [
+        (SAMPLE_FILE_E, 32),
+        (SAMPLE_FILE_F, 33),
+        (SAMPLE_FILE_G, 55),
+        (SAMPLE_FILE_H, 103),
+    ] {
+        let actual = part2(BufReader::new(File::open(path)?))?;
+        assert_eq!(expected, actual, "sample: {path}");
+    }
 
     let input_file = BufReader::new(File::open(INPUT_FILE)?);
     let result = time_snippet!(part2(input_file)?);
