@@ -19,8 +19,7 @@ const SAMPLE_FILE_H: &str = concatcp!("samples/", DAY, "h.txt");
 
 const INPUT_FILE: &str = concatcp!("input/", DAY, ".txt");
 
-const SEQ: &str = "roygbv";
-const CYCLE_LEN: usize = SEQ.len();
+const CYCLE_LEN: usize = 6;
 
 fn decode(c: char) -> usize {
     match c {

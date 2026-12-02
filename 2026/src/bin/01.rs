@@ -10,12 +10,10 @@ const DAY: &str = "01";
 const SAMPLE_FILE: &str = concatcp!("samples/", DAY, ".txt");
 const INPUT_FILE: &str = concatcp!("input/", DAY, ".txt");
 
-fn count_ids<R: BufRead>(reader: R) -> Counter<i32> {
-    let lines = reader.lines().flatten();
-    let ids = lines.map(|s| s.parse::<i32>().unwrap());
-    let counts = ids.collect::<Counter<_>>();
-
-    counts
+fn count_ids<R: BufRead>(reader: R) -> Result<Counter<i32>> {
+    reader.lines().map(|line| {
+        Ok(line?.parse::<i32>()?)
+    }).collect()
 }
 
 fn main() -> Result<()> {
@@ -25,9 +23,13 @@ fn main() -> Result<()> {
     println!("=== Part 1 ===");
 
     fn part1<R: BufRead>(reader: R) -> Result<i32> {
-        let counts = count_ids(reader);
-        let top = counts.k_most_common_ordered(3);
-        let answer = top[0].0 * top[1].0 * top[2].0;
+        let counts = count_ids(reader)?;
+        ensure!(counts.len() >= 3, "expected at least three distinct IDs");
+        let answer = counts.most_common_ordered()
+            .into_iter()
+            .take(3)
+            .map(|(id, _)| id)
+            .product();
 
         Ok(answer)
     }
@@ -46,10 +48,14 @@ fn main() -> Result<()> {
     println!("\n=== Part 2 ===");
 
     fn part2<R: BufRead>(reader: R) -> Result<i32> {
-        let counts = count_ids(reader);
-        let top = counts.most_common_ordered();
-        let bottom = top.into_iter().rev().take(3).collect::<Vec<_>>();
-        let answer = bottom[0].0 * bottom[1].0 * bottom[2].0;
+        let counts = count_ids(reader)?;
+        ensure!(counts.len() >= 3, "expected at least three distinct IDs");
+        let answer = counts.most_common_ordered()
+            .into_iter()
+            .rev()
+            .take(3)
+            .map(|(id, _)| id)
+            .product();
 
         Ok(answer)
     }
