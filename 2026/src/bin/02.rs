@@ -1,4 +1,3 @@
-use std::collections::HashMap;
 use anyhow::*;
 use std::fs::File;
 use std::{io};
@@ -23,10 +22,21 @@ const INPUT_FILE: &str = concatcp!("input/", DAY, ".txt");
 const SEQ: &str = "roygbv";
 const CYCLE_LEN: usize = SEQ.len();
 
+fn decode(c: char) -> usize {
+    match c {
+        'r' => 0,
+        'o' => 1,
+        'y' => 2,
+        'g' => 3,
+        'b' => 4,
+        'v' => 5,
+        _ => panic!("unexpected waypoint: {c}"),
+    }
+}
+
 fn parse_waypoints<R: BufRead>(reader: R) -> Result<Vec<usize>> {
-    let decode = SEQ.chars().enumerate().map(|(i, c)| (c, i)).collect::<HashMap<_, _>>();
     let waypoints = io::read_to_string(reader)?;
-    Ok(waypoints.trim().chars().map(|c| decode[&c]).collect())
+    Ok(waypoints.trim().chars().map(decode).collect())
 }
 
 fn advance(position: usize, waypoint: usize) -> usize {
