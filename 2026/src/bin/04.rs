@@ -2,56 +2,45 @@ use adv_code_2026::*;
 use anyhow::*;
 use code_timing_macros::time_snippet;
 use const_format::concatcp;
-use std::cmp::min;
 use std::fs::File;
 use std::io::{BufRead, BufReader};
 
-const DAY: &str = "04" ;
+const DAY: &str = "04";
 const SAMPLE_FILE1: &str = concatcp!("samples/", DAY, "a.txt");
 const SAMPLE_FILE2: &str = concatcp!("samples/", DAY, "b.txt");
 const INPUT_FILE: &str = concatcp!("input/", DAY, ".txt");
 
 fn parse(reader: impl BufRead) -> Result<Vec<String>> {
-    let lines = reader
+    reader
         .lines()
         .enumerate()
         .map(|(i, line)| line.with_context(|| format!("failed to read line {}", i + 1)))
-        .collect::<Result<Vec<_>>>()?;
-
-    Ok(lines)
+        .collect()
 }
 
-fn check(chars: &Vec<char>, size: usize) -> bool {
-    let limit = chars.len();
+fn check_cycle(data: &[u8], size: usize) -> bool {
+    // check each group
+    (0..size).all(|offset| {
+        // iterate over group, dropping '?'
+        let mut group = data[offset..]
+            .iter()
+            .step_by(size)
+            .filter(|&&ch| ch != b'?');
 
-    for i in 0..size { // check character repeats
-        let mut c = '?'; // repeat character, initially unknown
-        let mut p = i;
-        while p < limit { // check each repeat
-            let t = chars[p]; // test char
-            if c != '?' && t != '?' && c != t {
-                return false;
-            }
-            if c == '?' {
-                c = t;
-            }
-            p += size;
+        // match first with the rest of group
+        match group.next() {
+            Some(first) => group.all(|ch| ch == first),
+            None => true, // empty group - was just '?'s
         }
-    }
-
-    true
+    })
 }
 
-fn find_cycle(data: &String) -> usize {
-    let limit = data.len();
-    let chars = data.chars().collect::<Vec<_>>();
+fn find_cycle(data: &str) -> usize {
+    let bytes = data.as_bytes();
 
-    for size in 1..limit {
-        if check(&chars, size) {
-            return size;
-        }
-    }
-    limit // no repeats...
+    (1..bytes.len())
+        .find(|&size| check_cycle(bytes, size))
+        .unwrap_or(bytes.len()) // max cycle is len
 }
 
 fn main() -> Result<()> {
