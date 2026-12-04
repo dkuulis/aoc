@@ -3,8 +3,7 @@ use anyhow::*;
 use code_timing_macros::time_snippet;
 use const_format::concatcp;
 use std::cmp::min;
-use std::fs::File;
-use std::io::{BufRead, BufReader};
+use std::path::Path;
 
 const DAY: &str = "03";
 const SAMPLE_FILE1: &str = concatcp!("samples/", DAY, "a.txt");
@@ -13,12 +12,8 @@ const INPUT_FILE: &str = concatcp!("input/", DAY, ".txt");
 
 type Forest = Vec<Vec<bool>>;
 
-fn parse(reader: impl BufRead) -> Result<Vec<Forest>> {
-    let lines = reader
-        .lines()
-        .enumerate()
-        .map(|(i, line)| line.with_context(|| format!("failed to read line {}", i + 1)))
-        .collect::<Result<Vec<_>>>()?;
+fn parse(filename: impl AsRef<Path>) -> Result<Vec<Forest>> {
+    let lines = parse_lines(filename)?;
 
     Ok(lines
         .split(|line| line.is_empty())
@@ -66,12 +61,12 @@ fn count_squares(forest: &Forest, include_tilted: bool) -> usize {
 fn main() -> Result<()> {
     start_day(DAY);
 
-    let input = parse(BufReader::new(File::open(INPUT_FILE)?))?;
+    let input = parse(INPUT_FILE)?;
 
     //region Part 1
     println!("=== Part 1 ===");
 
-    let sample = parse(BufReader::new(File::open(SAMPLE_FILE1)?))?;
+    let sample = parse(SAMPLE_FILE1)?;
     let expected = [1, 1, 1, 1, 2, 2, 2, 2, 5, 30];
     assert_eq!(sample.len(), expected.len(), "part 1 sample count");
     for (i, (forest, expected)) in sample.into_iter().zip(expected).enumerate() {
@@ -88,7 +83,7 @@ fn main() -> Result<()> {
     //region Part 2
     println!("\n=== Part 2 ===");
 
-    let sample = parse(BufReader::new(File::open(SAMPLE_FILE2)?))?;
+    let sample = parse(SAMPLE_FILE2)?;
     let expected = [1, 1, 1, 1, 6, 6, 5, 196];
     assert_eq!(sample.len(), expected.len(), "part 2 sample count");
     for (i, (forest, expected)) in sample.into_iter().zip(expected).enumerate() {

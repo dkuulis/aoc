@@ -2,21 +2,11 @@ use adv_code_2026::*;
 use anyhow::*;
 use code_timing_macros::time_snippet;
 use const_format::concatcp;
-use std::fs::File;
-use std::io::{BufRead, BufReader};
 
 const DAY: &str = "04";
 const SAMPLE_FILE1: &str = concatcp!("samples/", DAY, "a.txt");
 const SAMPLE_FILE2: &str = concatcp!("samples/", DAY, "b.txt");
 const INPUT_FILE: &str = concatcp!("input/", DAY, ".txt");
-
-fn parse(reader: impl BufRead) -> Result<Vec<String>> {
-    reader
-        .lines()
-        .enumerate()
-        .map(|(i, line)| line.with_context(|| format!("failed to read line {}", i + 1)))
-        .collect()
-}
 
 fn check_cycle(data: &[u8], size: usize) -> bool {
     // check each group
@@ -46,9 +36,9 @@ fn find_cycle(data: &str) -> usize {
 fn main() -> Result<()> {
     start_day(DAY);
 
-    let sample1 = parse(BufReader::new(File::open(SAMPLE_FILE1)?))?;
-    let sample2 = parse(BufReader::new(File::open(SAMPLE_FILE2)?))?;
-    let input = parse(BufReader::new(File::open(INPUT_FILE)?))?;
+    let sample1 = parse_lines(SAMPLE_FILE1)?;
+    let sample2 = parse_lines(SAMPLE_FILE2)?;
+    let input = parse_lines(INPUT_FILE)?;
 
     //region Part 1
     println!("=== Part 1 ===");
