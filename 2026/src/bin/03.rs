@@ -4,7 +4,6 @@ use code_timing_macros::time_snippet;
 use const_format::concatcp;
 use std::cmp::min;
 use std::fs::File;
-use std::io;
 use std::io::{BufRead, BufReader};
 
 const DAY: &str = "03";
@@ -15,7 +14,11 @@ const INPUT_FILE: &str = concatcp!("input/", DAY, ".txt");
 type Forest = Vec<Vec<bool>>;
 
 fn parse(reader: impl BufRead) -> Result<Vec<Forest>> {
-    let lines = reader.lines().collect::<io::Result<Vec<_>>>()?;
+    let lines = reader
+        .lines()
+        .enumerate()
+        .map(|(i, line)| line.with_context(|| format!("failed to read line {}", i + 1)))
+        .collect::<Result<Vec<_>>>()?;
 
     Ok(lines
         .split(|line| line.is_empty())
@@ -29,7 +32,7 @@ fn parse(reader: impl BufRead) -> Result<Vec<Forest>> {
         .collect())
 }
 
-fn count_squares(forest: &[Vec<bool>], include_tilted: bool) -> usize {
+fn count_squares(forest: &Forest, include_tilted: bool) -> usize {
     let size = forest.len();
     let mut result = 0usize;
 
@@ -63,6 +66,8 @@ fn count_squares(forest: &[Vec<bool>], include_tilted: bool) -> usize {
 fn main() -> Result<()> {
     start_day(DAY);
 
+    let input = parse(BufReader::new(File::open(INPUT_FILE)?))?;
+
     //region Part 1
     println!("=== Part 1 ===");
 
@@ -74,7 +79,6 @@ fn main() -> Result<()> {
         assert_eq!(expected, actual, "sample: {i}");
     }
 
-    let input = parse(BufReader::new(File::open(INPUT_FILE)?))?;
     for forest in &input {
         let result = time_snippet!(count_squares(forest, false));
         println!("Result = {result}");
