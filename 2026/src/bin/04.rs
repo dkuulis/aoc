@@ -36,9 +36,9 @@ fn find_cycle(data: &str) -> usize {
 fn main() -> Result<()> {
     start_day(DAY);
 
-    let sample1 = parse_lines(SAMPLE_FILE1)?;
-    let sample2 = parse_lines(SAMPLE_FILE2)?;
-    let input = parse_lines(INPUT_FILE)?;
+    let sample1 = read_lines(SAMPLE_FILE1)?;
+    let sample2 = read_lines(SAMPLE_FILE2)?;
+    let input = read_lines(INPUT_FILE)?;
 
     //region Part 1
     println!("=== Part 1 ===");

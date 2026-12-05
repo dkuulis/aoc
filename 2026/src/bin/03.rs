@@ -13,7 +13,7 @@ const INPUT_FILE: &str = concatcp!("input/", DAY, ".txt");
 type Forest = Vec<Vec<bool>>;
 
 fn parse(filename: impl AsRef<Path>) -> Result<Vec<Forest>> {
-    let lines = parse_lines(filename)?;
+    let lines = read_lines(filename)?;
 
     Ok(lines
         .split(|line| line.is_empty())
