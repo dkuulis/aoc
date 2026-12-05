@@ -2,7 +2,6 @@ use adv_code_2026::*;
 use anyhow::*;
 use code_timing_macros::time_snippet;
 use const_format::concatcp;
-use regex::Regex;
 use std::collections::HashSet;
 
 const DAY: &str = "05";
@@ -19,49 +18,30 @@ enum Button<'a> {
     Bksp,
 }
 
-fn parse_button<'a>(input: &'a str, sorter: &Regex) -> Result<Button<'a>> {
-    let caps = sorter
-        .captures(input)
-        .ok_or_else(|| anyhow!("Syntax error"))?;
+fn parse_button(input: &str) -> Result<Button<'_>> {
+    let command = input
+        .strip_prefix('[')
+        .unwrap()
+        .strip_suffix(']')
+        .unwrap();
 
-    if let Some(command) = caps.name("command") {
-        return match command.as_str() {
-            "oct" => Ok(Button::Oct),
-            "bksp" => Ok(Button::Bksp),
-            _ => unreachable!(),
-        };
+    if command == "oct" {
+        Ok(Button::Oct)
+    } else if command == "bksp" {
+        Ok(Button::Bksp)
+    } else if let Some(operand) = command.strip_prefix('*') {
+        Ok(Button::Multiply(operand.parse()?))
+    } else if let Some(operand) = command.strip_prefix('/') {
+        Ok(Button::Divide(operand.parse()?))
+    } else if let Some((from, to)) = command.split_once("->") {
+        Ok(Button::Replace { from, to })
+    } else {
+        Ok(Button::Append(command.parse()?))
     }
-
-    if let Some(operator) = caps.name("operator") {
-        let operand = caps["operand"].parse::<i32>()?;
-
-        return match operator.as_str() {
-            "*" => Ok(Button::Multiply(operand)),
-            "/" => Ok(Button::Divide(operand)),
-            _ => unreachable!(),
-        };
-    }
-    let a = caps.name("a").unwrap().as_str();
-
-    Ok(match caps.name("b") {
-        Some(b) => Button::Replace {
-            from: a,
-            to: b.as_str(),
-        },
-        None => Button::Append(a.parse::<i32>()?),
-    })
 }
 
 fn parse(data: &str) -> Result<Vec<Button<'_>>> {
-    let splitter = Regex::new(r"\[[^]]+]")?;
-    let sorter = Regex::new(
-        r"^\[(?:(?P<command>oct|bksp)|(?P<operator>[*/])(?P<operand>[0-9]+)|(?P<a>[0-9]+)(?:->(?P<b>[0-9]+))?)]$",
-    )?;
-
-    splitter
-        .find_iter(data)
-        .map(|m| parse_button(m.as_str(), &sorter))
-        .collect()
+    data.split_whitespace().map(parse_button).collect()
 }
 
 fn execute(value: i32, button: &Button<'_>) -> Result<i32> {
@@ -69,12 +49,8 @@ fn execute(value: i32, button: &Button<'_>) -> Result<i32> {
         Button::Append(o) => value * 10 + o,
         Button::Multiply(o) => value * o,
         Button::Divide(o) => value / o,
-        Button::Replace { from, to } => value
-            .to_string()
-            .replace(*from, to)
-            .parse::<i32>()?,
-        Button::Oct => format!("{value:o}")
-            .parse::<i32>()?,
+        Button::Replace { from, to } => value.to_string().replace(*from, to).parse::<i32>()?,
+        Button::Oct => format!("{value:o}").parse::<i32>()?,
         Button::Bksp => value / 10,
     })
 }
