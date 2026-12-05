@@ -1,26 +1,25 @@
-use std::collections::HashSet;
 use adv_code_2026::*;
 use anyhow::*;
 use code_timing_macros::time_snippet;
 use const_format::concatcp;
 use regex::Regex;
+use std::collections::HashSet;
 
 const DAY: &str = "05";
 const SAMPLE_FILE: &str = concatcp!("samples/", DAY, ".txt");
 const INPUT_FILE: &str = concatcp!("input/", DAY, ".txt");
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-enum Button {
+enum Button<'a> {
     Append(i32),
     Multiply(i32),
     Divide(i32),
-    Replace { from: i32, to: i32 },
+    Replace { from: &'a str, to: &'a str },
     Oct,
     Bksp,
 }
 
-fn parse_button(input: &str, sorter: &Regex) -> Result<Button> {
-
+fn parse_button<'a>(input: &'a str, sorter: &Regex) -> Result<Button<'a>> {
     let caps = sorter
         .captures(input)
         .ok_or_else(|| anyhow!("Syntax error"))?;
@@ -42,20 +41,22 @@ fn parse_button(input: &str, sorter: &Regex) -> Result<Button> {
             _ => unreachable!(),
         };
     }
-    let a = caps["a"].parse::<i32>()?;
+    let a = caps.name("a").unwrap().as_str();
 
     Ok(match caps.name("b") {
         Some(b) => Button::Replace {
             from: a,
-            to: b.as_str().parse::<i32>()?,
+            to: b.as_str(),
         },
-        None => Button::Append(a),
+        None => Button::Append(a.parse::<i32>()?),
     })
 }
 
-fn parse(data: &str) -> Result<Vec<Button>> {
+fn parse(data: &str) -> Result<Vec<Button<'_>>> {
     let splitter = Regex::new(r"\[[^]]+]")?;
-    let sorter = Regex::new(r"^\[(?:(?P<command>oct|bksp)|(?P<operator>[*/])(?P<operand>[0-9]+)|(?P<a>[0-9]+)(?:->(?P<b>[0-9]+))?)]$")?;
+    let sorter = Regex::new(
+        r"^\[(?:(?P<command>oct|bksp)|(?P<operator>[*/])(?P<operand>[0-9]+)|(?P<a>[0-9]+)(?:->(?P<b>[0-9]+))?)]$",
+    )?;
 
     splitter
         .find_iter(data)
@@ -63,31 +64,28 @@ fn parse(data: &str) -> Result<Vec<Button>> {
         .collect()
 }
 
-
-fn execute(value: i32, button: &Button) -> Result<i32, Error> {
+fn execute(value: i32, button: &Button<'_>) -> Result<i32> {
     Ok(match button {
-        Button::Append(o) => { value * 10 + o },
-        Button::Multiply(o) => { value * o },
-        Button::Divide(o) => { value / o },
-        Button::Replace { from, to } => {
-            value.to_string()
-                .replace(&from.to_string(), &to.to_string())
-                .parse::<i32>()?
-        },
-        Button::Oct => { format!("{value:o}").parse::<i32>()? },
-        Button::Bksp => { value / 10 }
+        Button::Append(o) => value * 10 + o,
+        Button::Multiply(o) => value * o,
+        Button::Divide(o) => value / o,
+        Button::Replace { from, to } => value
+            .to_string()
+            .replace(*from, to)
+            .parse::<i32>()?,
+        Button::Oct => format!("{value:o}")
+            .parse::<i32>()?,
+        Button::Bksp => value / 10,
     })
 }
 
-fn part1(buttons: &Vec<Button>) -> Result<i32> {
-
-    let mut values = HashSet::new();
-    values.insert(0);
+fn part1(buttons: &[Button<'_>]) -> Result<i32> {
+    let mut values = HashSet::from([0]);
 
     for _ in 0..3 {
         let previous = values.clone();
-        for value in previous.into_iter() {
-            for button in buttons.iter() {
+        for value in previous {
+            for button in buttons {
                 let next = execute(value, button)?;
                 values.insert(next);
             }
@@ -97,24 +95,15 @@ fn part1(buttons: &Vec<Button>) -> Result<i32> {
     Ok(values.iter().sum())
 }
 
+fn part2(buttons: &[Button<'_>]) -> Result<i32> {
+    let mut values = HashSet::from([0]);
+    let mut pending = vec![0];
 
-fn part2(buttons: &Vec<Button>) -> Result<i32> {
-
-    let mut values = HashSet::new();
-    values.insert(0);
-
-    let mut changed = true;
-
-    while changed {
-        let previous = values.clone();
-        changed = false;
-
-        for value in previous.into_iter() {
-            for button in buttons.iter() {
-                let next = execute(value, button)?;
-                if next < 10000 {
-                    changed |= values.insert(next);
-                }
+    while let Some(value) = pending.pop() {
+        for button in buttons {
+            let next = execute(value, button)?;
+            if next < 10000 && values.insert(next) {
+                pending.push(next);
             }
         }
     }
