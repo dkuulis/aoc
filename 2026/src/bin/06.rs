@@ -1,8 +1,8 @@
-use std::collections::{HashMap, HashSet};
 use adv_code_2026::*;
 use anyhow::*;
 use code_timing_macros::time_snippet;
 use const_format::concatcp;
+use std::collections::{HashMap, HashSet};
 
 const DAY: &str = "06";
 const SAMPLE_FILE: &str = concatcp!("samples/", DAY, ".txt");
@@ -11,45 +11,50 @@ const INPUT_FILE: &str = concatcp!("input/", DAY, ".txt");
 type Connections = HashMap<i32, HashSet<i32>>;
 
 fn parse(lines: &[String]) -> Result<Connections> {
-    let mut result = HashMap::new();
+    let mut result = Connections::new();
 
-    lines.iter().for_each(|line| {
-        let (from, targets) = line.split_once("-").unwrap();
-        let from = from.parse::<i32>().unwrap();
+    for (i, line) in lines.iter().enumerate() {
+        let (from, targets) = line
+            .split_once('-')
+            .with_context(|| format!("expected 'id-neighbours' on line {i}"))?;
 
-        targets.split(',').for_each(|part| {
-            let to = part.parse::<i32>().unwrap();
+        let from = from.parse::<i32>()?;
+        for part in targets.split(',') {
+            let to = part.parse::<i32>()?;
 
-            result.entry(from).or_insert_with(HashSet::new).insert(to);
-            result.entry(to).or_insert_with(HashSet::new).insert(from);
-        });
-    });
+            result.entry(from).or_default().insert(to);
+            result.entry(to).or_default().insert(from);
+        }
+    }
 
     Ok(result)
 }
 
 fn part1(data: &Connections) -> Result<i32> {
-    if data.len() == 1 {
-        return Ok(data.keys().next().unwrap().clone());
-    }
+    let mut remaining = data.clone();
 
-    let mut reduced = HashMap::new();
-    let mut removed = HashSet::new();
+    loop {
+        ensure!(!remaining.is_empty(), "no IDs remain after reduction");
 
-    for (key, list) in data.iter() {
-        if list.len() < 4 {
-            removed.insert(key.clone());
+        if remaining.len() == 1 {
+            return Ok(*remaining.keys().next().unwrap());
         }
-    }
 
-    for (key, list) in data.iter() {
-        if list.len() >= 4 {
-            let remaining = list.difference(&removed).cloned().collect::<HashSet<_>>();
-            reduced.insert(key.clone(), remaining);
-        }
-    }
+        let removed: HashSet<_> = remaining
+            .iter()
+            .filter_map(|(&id, neighbors)| (neighbors.len() < 4).then_some(id))
+            .collect();
 
-    part1(&reduced)
+        ensure!(!removed.is_empty(), "reduction stalled with multiple IDs");
+
+        remaining.retain(|id, neighbors| {
+            if removed.contains(id) {
+                return false;
+            }
+            neighbors.retain(|neighbor| !removed.contains(neighbor));
+            true
+        });
+    }
 }
 
 fn part2(_: &Connections) -> Result<i32> {
