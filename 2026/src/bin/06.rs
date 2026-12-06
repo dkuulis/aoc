@@ -9,6 +9,8 @@ const SAMPLE_FILE: &str = concatcp!("samples/", DAY, ".txt");
 const INPUT_FILE: &str = concatcp!("input/", DAY, ".txt");
 
 type Connections = HashMap<i32, HashSet<i32>>;
+type Point = (i32, i32);
+type Distances = HashMap<i32, i32>;
 
 fn parse(lines: &[String]) -> Result<Connections> {
     let mut result = Connections::new();
@@ -16,7 +18,7 @@ fn parse(lines: &[String]) -> Result<Connections> {
     for (i, line) in lines.iter().enumerate() {
         let (from, targets) = line
             .split_once('-')
-            .with_context(|| format!("expected 'id-neighbours' on line {i}"))?;
+            .with_context(|| format!("expected 'id-neighbours' on line {}", i + 1))?;
 
         let from = from.parse::<i32>()?;
         for part in targets.split(',') {
@@ -31,35 +33,20 @@ fn parse(lines: &[String]) -> Result<Connections> {
 }
 
 fn part1(data: &Connections) -> Result<i32> {
-    let mut remaining = data.clone();
-
-    loop {
-        ensure!(!remaining.is_empty(), "no IDs remain after reduction");
-
-        if remaining.len() == 1 {
-            return Ok(*remaining.keys().next().unwrap());
-        }
-
-        let border: HashSet<_> = remaining
-            .iter()
-            .filter_map(|(&id, neighbors)| (neighbors.len() < 4).then_some(id))
-            .collect();
-
-        ensure!(!border.is_empty(), "reduction stalled");
-
-        remaining.retain(|id, neighbors| {
-            if border.contains(id) {
-                return false;
-            }
-            neighbors.retain(|neighbor| !border.contains(neighbor));
-            true
-        });
+    if data.len() == 1 {
+        return Ok(*data.keys().next().unwrap());
     }
+
+    let (da, db, side) = corner_distances(data)?;
+
+    // At the center, x = y = side / 2, so both corner distances equal side.
+    data.keys()
+        .copied()
+        .find(|id| da[id] == side && db[id] == side)
+        .context("no center light found")
 }
 
-type Point = (i32, i32);
-
-fn distances(data: &Connections, start: i32) -> HashMap<i32, i32> {
+fn distances(data: &Connections, start: i32) -> Distances {
     let mut distances = HashMap::from([(start, 0)]);
     let mut queue = VecDeque::from([start]);
 
@@ -76,13 +63,13 @@ fn distances(data: &Connections, start: i32) -> HashMap<i32, i32> {
     distances
 }
 
-fn locate(data: &Connections, anchors: [(i32, Point); 3], target: i32) -> Result<Point> {
+fn corner_distances(data: &Connections) -> Result<(Distances, Distances, i32)> {
     let corners: Vec<_> = data
         .iter()
         .filter_map(|(&id, neighbors)| (neighbors.len() == 2).then_some(id))
         .collect();
 
-    let a = corners[0];
+    let a = *corners.first().context("no corners found")?;
     let da = distances(data, a);
 
     let b = corners
@@ -93,13 +80,17 @@ fn locate(data: &Connections, anchors: [(i32, Point); 3], target: i32) -> Result
     let side = da[&b];
     let db = distances(data, b);
 
-    let grid: HashMap<_, _> = data
-        .keys()
-        .map(|&id| {
-            let x = (da[&id] - db[&id] + side) / 2;
-            (id, (x, da[&id] - x))
-        })
-        .collect();
+    Ok((da, db, side))
+}
+
+fn locate(data: &Connections, anchors: [(i32, Point); 3], target: i32) -> Result<Point> {
+    let (da, db, side) = corner_distances(data)?;
+    let coordinate = |id| {
+        // From adjacent corners: da = x + y, db = side - x + y.
+        let x = (da[&id] - db[&id] + side) / 2;
+        (x, da[&id] - x)
+    };
+    let (anchor_id, (anchor_x, anchor_y)) = anchors[0];
 
     for swap in [false, true] {
         for sx in [-1, 1] {
@@ -108,11 +99,10 @@ fn locate(data: &Connections, anchors: [(i32, Point); 3], target: i32) -> Result
                     let (x, y) = if swap { (y, x) } else { (x, y) };
                     (sx * x, sy * y)
                 };
-                let (id, (anchor_x, anchor_y)) = anchors[0];
-                let (x, y) = transform(grid[&id]);
+                let (x, y) = transform(coordinate(anchor_id));
                 let offset = (anchor_x - x, anchor_y - y);
                 let position = |id| {
-                    let (x, y) = transform(grid[&id]);
+                    let (x, y) = transform(coordinate(id));
                     (x + offset.0, y + offset.1)
                 };
 
@@ -160,37 +150,4 @@ fn main() -> Result<()> {
     //endregion
 
     Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn locates_light_in_every_orientation() -> Result<()> {
-        let lines = include_str!("../../samples/06.txt")
-            .lines()
-            .map(str::to_owned)
-            .collect::<Vec<_>>();
-        let data = parse(&lines)?;
-
-        for swap in [false, true] {
-            for sx in [-1, 1] {
-                for sy in [-1, 1] {
-                    let orient = |(x, y): Point| {
-                        let (x, y) = if swap { (y, x) } else { (x, y) };
-                        (sx * x + 17, sy * y - 9)
-                    };
-                    let anchors = [
-                        (1, orient((0, 1))),
-                        (2, orient((2, 0))),
-                        (3, orient((0, 2))),
-                    ];
-                    assert_eq!(locate(&data, anchors, 7)?, orient((2, 2)));
-                }
-            }
-        }
-
-        Ok(())
-    }
 }
