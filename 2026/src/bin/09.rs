@@ -2,6 +2,7 @@ use adv_code_2026::{read_lines, start_day};
 use anyhow::Result;
 use code_timing_macros::time_snippet;
 use const_format::concatcp;
+use std::collections::VecDeque;
 use std::path::Path;
 
 const DAY: &str = "09";
@@ -107,35 +108,45 @@ fn connections(board: &[Vec<u8>]) -> Vec<Vec<[i8; 2]>> {
 fn propagate(connections: &mut [Vec<[i8; 2]>]) {
     let size = connections.len() - 1;
 
-    let mut changed = true;
-    while changed {
-        changed = false;
+    let mut queue: VecDeque<_> = (0..size)
+        .flat_map(|y| (0..size).map(move |x| (y, x)))
+        .collect();
+    let mut queued = vec![vec![true; size]; size];
+    let offsets = [(-1, 0), (0, -1), (1, 0), (0, 1)];
 
-        for y in 0..size {
-            for x in 0..size {
-                let neighbours = neighbours(y, x);
+    while let Some((y, x)) = queue.pop_front() {
+        queued[y][x] = false;
+        let neighbours = neighbours(y, x);
+        let values = neighbours.map(|(y, x, direction)| connections[y][x][direction]);
+        let blocked = values.iter().filter(|&&c| c < 0).count();
+        let connected = values.iter().filter(|&&c| c > 0).count();
 
-                let values = neighbours.map(|(y, x, direction)| connections[y][x][direction]);
-                let blocked = values.iter().filter(|&&c| c < 0).count();
-                let connected = values.iter().filter(|&&c| c > 0).count();
+        // Three blocked sides or two connections block the remaining sides.
+        // Two blocked sides require connections on the remaining sides.
+        let replacement = if blocked == 3 || connected == 2 {
+            Some(-1)
+        } else if blocked == 2 {
+            Some(1)
+        } else {
+            None
+        };
 
-                // Three blocked sides or two connections block the remaining sides.
-                // Two blocked sides require connections on the remaining sides.
-                let replacement = if blocked == 3 || connected == 2 {
-                    Some(-1)
-                } else if blocked == 2 {
-                    Some(1)
-                } else {
-                    None
-                };
+        if let Some(value) = replacement {
+            for (((edge_y, edge_x, direction), current), (dy, dx)) in
+                neighbours.into_iter().zip(values).zip(offsets)
+            {
+                if current != 0 {
+                    continue;
+                }
+                connections[edge_y][edge_x][direction] = value;
 
-                if let Some(value) = replacement {
-                    for ((y, x, direction), current) in neighbours.into_iter().zip(values) {
-                        if current == 0 {
-                            connections[y][x][direction] = value;
-                            changed = true;
-                        }
-                    }
+                // Only the cell across the changed edge needs to be revisited.
+                // Boundary edges are blocked, so an unknown edge is always internal.
+                let next_y = y.checked_add_signed(dy).unwrap();
+                let next_x = x.checked_add_signed(dx).unwrap();
+                if !queued[next_y][next_x] {
+                    queued[next_y][next_x] = true;
+                    queue.push_back((next_y, next_x));
                 }
             }
         }
