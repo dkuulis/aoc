@@ -8,8 +8,6 @@ const DAY: &str = "09";
 const SAMPLE_FILE: &str = concatcp!("samples/", DAY, ".txt");
 const INPUT_FILE: &str = concatcp!("input/", DAY, ".txt");
 
-type Board = Vec<Vec<u8>>;
-
 // Tile connections in above, left, below, right order.
 const TILE_PATTERNS: [(u8, [i8; 4]); 7] = [
     (b'#', [-1, -1, -1, -1]),
@@ -21,6 +19,7 @@ const TILE_PATTERNS: [(u8, [i8; 4]); 7] = [
     (b'J', [1, 1, -1, -1]),
 ];
 
+// Coordinates of the four edges in a Vec<Vec<[i8; 2]>> connection grid.
 fn neighbours(y: usize, x: usize) -> [(usize, usize, usize); 4] {
     [
         (y, x, 0),     // above
@@ -30,7 +29,7 @@ fn neighbours(y: usize, x: usize) -> [(usize, usize, usize); 4] {
     ]
 }
 
-fn parse(filename: impl AsRef<Path>) -> Result<Vec<Board>> {
+fn parse(filename: impl AsRef<Path>) -> Result<Vec<Vec<Vec<u8>>>> {
     let lines = read_lines(filename)?;
 
     Ok(lines
@@ -70,17 +69,12 @@ fn cost(board: &[Vec<u8>]) -> usize {
     cost
 }
 
-fn expand(board: &[Vec<u8>]) -> Board {
+fn connections(board: &[Vec<u8>]) -> Vec<Vec<[i8; 2]>> {
     let size = board.len();
-
-    assert!(
-        board.iter().all(|row| row.len() == size),
-        "expected a square board"
-    );
 
     // store above [0] and left [1] connections for cell y,x
     // connections are symmetric and commutative
-    // see below / let cell for connections in these directions
+    // see the cells below and to the right for those connections
     let mut connections = vec![vec![[0_i8; 2]; size + 1]; size + 1];
 
     // mark no connections outside
@@ -106,6 +100,12 @@ fn expand(board: &[Vec<u8>]) -> Board {
             }
         }
     }
+
+    connections
+}
+
+fn propagate(connections: &mut [Vec<[i8; 2]>]) {
+    let size = connections.len() - 1;
 
     let mut changed = true;
     while changed {
@@ -140,6 +140,10 @@ fn expand(board: &[Vec<u8>]) -> Board {
             }
         }
     }
+}
+
+fn reconstruct(connections: &[Vec<[i8; 2]>]) -> Vec<Vec<u8>> {
+    let size = connections.len() - 1;
 
     (0..size)
         .map(|y| {
@@ -163,9 +167,31 @@ fn expand(board: &[Vec<u8>]) -> Board {
         .collect::<Vec<_>>()
 }
 
+fn assert_square(board: &[Vec<u8>]) {
+    assert!(
+        board.iter().all(|row| row.len() == board.len()),
+        "expected a square board"
+    );
+}
+
 fn part1(board: &[Vec<u8>]) -> usize {
-    let expanded = expand(board);
-    cost(&expanded)
+    assert_square(board);
+
+    let mut connections = connections(board);
+    propagate(&mut connections);
+    let reconstructed = reconstruct(&connections);
+
+    cost(&reconstructed)
+}
+
+fn part2(board: &[Vec<u8>]) -> usize {
+    assert_square(board);
+
+    let mut connections = connections(board);
+    propagate(&mut connections);
+    let reconstructed = reconstruct(&connections);
+
+    cost(&reconstructed)
 }
 
 fn main() -> Result<()> {
@@ -179,8 +205,8 @@ fn main() -> Result<()> {
 
     let expected = [290521, 50104, 1853455];
     assert_eq!(sample.len(), expected.len(), "part 1 sample count");
-    for (i, (board, expected)) in sample.into_iter().zip(expected).enumerate() {
-        let actual = part1(&board);
+    for (i, (board, expected)) in sample.iter().zip(expected).enumerate() {
+        let actual = part1(board);
         assert_eq!(expected, actual, "sample: {i}");
     }
 
@@ -193,16 +219,15 @@ fn main() -> Result<()> {
     //region Part 2
     println!("\n=== Part 2 ===");
 
-    let sample = parse(SAMPLE_FILE)?;
-    let expected = [0, 0, 0];
+    let expected = [662985, 50104, 2663193];
     assert_eq!(sample.len(), expected.len(), "part 2 sample count");
-    for (i, (_board, expected)) in sample.into_iter().zip(expected).enumerate() {
-        let actual = 0;
+    for (i, (board, expected)) in sample.iter().zip(expected).enumerate() {
+        let actual = part2(board);
         assert_eq!(expected, actual, "sample: {i}");
     }
 
-    for _board in &input {
-        let result = 0;
+    for board in &input {
+        let result = time_snippet!(part2(board));
         println!("Result = {result}");
     }
     //endregion
