@@ -1,0 +1,211 @@
+use adv_code_2026::{read_lines, start_day};
+use anyhow::Result;
+use code_timing_macros::time_snippet;
+use const_format::concatcp;
+use std::path::Path;
+
+const DAY: &str = "09";
+const SAMPLE_FILE: &str = concatcp!("samples/", DAY, ".txt");
+const INPUT_FILE: &str = concatcp!("input/", DAY, ".txt");
+
+type Board = Vec<Vec<u8>>;
+
+// Tile connections in above, left, below, right order.
+const TILE_PATTERNS: [(u8, [i8; 4]); 7] = [
+    (b'#', [-1, -1, -1, -1]),
+    (b'|', [1, -1, 1, -1]),
+    (b'-', [-1, 1, -1, 1]),
+    (b'F', [-1, -1, 1, 1]),
+    (b'7', [-1, 1, 1, -1]),
+    (b'L', [1, -1, -1, 1]),
+    (b'J', [1, 1, -1, -1]),
+];
+
+fn neighbours(y: usize, x: usize) -> [(usize, usize, usize); 4] {
+    [
+        (y, x, 0),     // above
+        (y, x, 1),     // left
+        (y + 1, x, 0), // below
+        (y, x + 1, 1), // right
+    ]
+}
+
+fn parse(filename: impl AsRef<Path>) -> Result<Vec<Board>> {
+    let lines = read_lines(filename)?;
+
+    Ok(lines
+        .split(|line| line.is_empty())
+        .filter(|group| !group.is_empty())
+        .map(|group| group.iter().map(|line| line.as_bytes().to_vec()).collect())
+        .collect())
+}
+
+fn _print(board: &[Vec<u8>]) {
+    for row in board {
+        for &c in row {
+            print!("{}", c as char);
+        }
+        println!();
+    }
+}
+
+fn cost(board: &[Vec<u8>]) -> usize {
+    let mut cost = 0;
+
+    for (y, row) in board.iter().enumerate() {
+        for (x, c) in row.iter().enumerate() {
+            cost += match c {
+                b'.' | b'#' => 0,
+                b'|' => 2,
+                b'-' => 3,
+                b'F' => 5,
+                b'7' => 7,
+                b'L' => 11,
+                b'J' => 13,
+                _ => unreachable!(),
+            } * (1 + y + x * 1000);
+        }
+    }
+
+    cost
+}
+
+fn expand(board: &[Vec<u8>]) -> Board {
+    let size = board.len();
+
+    assert!(
+        board.iter().all(|row| row.len() == size),
+        "expected a square board"
+    );
+
+    // store above [0] and left [1] connections for cell y,x
+    // connections are symmetric and commutative
+    // see below / let cell for connections in these directions
+    let mut connections = vec![vec![[0_i8; 2]; size + 1]; size + 1];
+
+    // mark no connections outside
+    for i in 0..=size {
+        connections[i][0][1] = -1;
+        connections[i][size][1] = -1;
+        connections[0][i][0] = -1;
+        connections[size][i][0] = -1;
+    }
+
+    // mark known data from board
+    for (y, row) in board.iter().enumerate() {
+        for (x, &c) in row.iter().enumerate() {
+            if c == b'.' {
+                continue;
+            }
+            let &(_, pattern) = TILE_PATTERNS
+                .iter()
+                .find(|&(tile, _)| *tile == c)
+                .expect("unknown tile");
+            for ((y, x, direction), value) in neighbours(y, x).into_iter().zip(pattern) {
+                connections[y][x][direction] = value;
+            }
+        }
+    }
+
+    let mut changed = true;
+    while changed {
+        changed = false;
+
+        for y in 0..size {
+            for x in 0..size {
+                let neighbours = neighbours(y, x);
+
+                let values = neighbours.map(|(y, x, direction)| connections[y][x][direction]);
+                let blocked = values.iter().filter(|&&c| c < 0).count();
+                let connected = values.iter().filter(|&&c| c > 0).count();
+
+                // Three blocked sides or two connections block the remaining sides.
+                // Two blocked sides require connections on the remaining sides.
+                let replacement = if blocked == 3 || connected == 2 {
+                    Some(-1)
+                } else if blocked == 2 {
+                    Some(1)
+                } else {
+                    None
+                };
+
+                if let Some(value) = replacement {
+                    for ((y, x, direction), current) in neighbours.into_iter().zip(values) {
+                        if current == 0 {
+                            connections[y][x][direction] = value;
+                            changed = true;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    (0..size)
+        .map(|y| {
+            (0..size)
+                .map(|x| {
+                    let pattern =
+                        neighbours(y, x).map(|(y, x, direction)| connections[y][x][direction]);
+
+                    if pattern.contains(&0) {
+                        return b'.';
+                    }
+
+                    TILE_PATTERNS
+                        .iter()
+                        .find(|&(_, candidate)| *candidate == pattern)
+                        .expect("invalid connection pattern")
+                        .0
+                })
+                .collect::<Vec<_>>()
+        })
+        .collect::<Vec<_>>()
+}
+
+fn part1(board: &[Vec<u8>]) -> usize {
+    let expanded = expand(board);
+    cost(&expanded)
+}
+
+fn main() -> Result<()> {
+    start_day(DAY);
+
+    let sample = parse(SAMPLE_FILE)?;
+    let input = parse(INPUT_FILE)?;
+
+    //region Part 1
+    println!("=== Part 1 ===");
+
+    let expected = [290521, 50104, 1853455];
+    assert_eq!(sample.len(), expected.len(), "part 1 sample count");
+    for (i, (board, expected)) in sample.into_iter().zip(expected).enumerate() {
+        let actual = part1(&board);
+        assert_eq!(expected, actual, "sample: {i}");
+    }
+
+    for board in &input {
+        let result = time_snippet!(part1(board));
+        println!("Result = {result}");
+    }
+    //endregion
+
+    //region Part 2
+    println!("\n=== Part 2 ===");
+
+    let sample = parse(SAMPLE_FILE)?;
+    let expected = [0, 0, 0];
+    assert_eq!(sample.len(), expected.len(), "part 2 sample count");
+    for (i, (_board, expected)) in sample.into_iter().zip(expected).enumerate() {
+        let actual = 0;
+        assert_eq!(expected, actual, "sample: {i}");
+    }
+
+    for _board in &input {
+        let result = 0;
+        println!("Result = {result}");
+    }
+    //endregion
+
+    Ok(())
+}
