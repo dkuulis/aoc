@@ -105,7 +105,7 @@ fn connections(board: &[Vec<u8>]) -> Vec<Vec<[i8; 2]>> {
     connections
 }
 
-fn propagate(connections: &mut [Vec<[i8; 2]>]) {
+fn propagate(connections: &mut [Vec<[i8; 2]>], changes: &mut Vec<(usize, usize, usize)>) -> bool {
     let size = connections.len() - 1;
 
     let mut queue: VecDeque<_> = (0..size)
@@ -120,6 +120,10 @@ fn propagate(connections: &mut [Vec<[i8; 2]>]) {
         let values = neighbours.map(|(y, x, direction)| connections[y][x][direction]);
         let blocked = values.iter().filter(|&&c| c < 0).count();
         let connected = values.iter().filter(|&&c| c > 0).count();
+
+        if connected > 2 || (connected == 1 && blocked == 3) {
+            return false;
+        }
 
         // Three blocked sides or two connections block the remaining sides.
         // Two blocked sides require connections on the remaining sides.
@@ -139,6 +143,7 @@ fn propagate(connections: &mut [Vec<[i8; 2]>]) {
                     continue;
                 }
                 connections[edge_y][edge_x][direction] = value;
+                changes.push((edge_y, edge_x, direction));
 
                 // Only the cell across the changed edge needs to be revisited.
                 // Boundary edges are blocked, so an unknown edge is always internal.
@@ -150,6 +155,109 @@ fn propagate(connections: &mut [Vec<[i8; 2]>]) {
                 }
             }
         }
+    }
+
+    true
+}
+
+fn valid_loops(connections: &[Vec<[i8; 2]>], complete: bool) -> bool {
+    let size = connections.len() - 1;
+    let mut visited = vec![vec![false; size]; size];
+    let mut traces = Vec::new();
+
+    // Collect cells with confirmed connections; ignore unknown edges.
+    for y in 0..size {
+        for x in 0..size {
+            let degree = neighbours(y, x)
+                .iter()
+                .filter(|&&(y, x, direction)| connections[y][x][direction] == 1)
+                .count();
+            if degree == 0 {
+                continue;
+            }
+            // Unfinished paths may have endpoints; completed traces may not.
+            if degree > 2 || (complete && degree != 2) {
+                return false;
+            }
+            traces.push((y, x));
+        }
+    }
+
+    // Visit each component using only confirmed connections.
+    for &(start_y, start_x) in &traces {
+        if visited[start_y][start_x] {
+            continue;
+        }
+        let mut queue = VecDeque::from([(start_y, start_x)]);
+        let mut reached = 0;
+        let mut closed = true;
+        while let Some((y, x)) = queue.pop_front() {
+            if visited[y][x] {
+                continue;
+            }
+            visited[y][x] = true;
+            reached += 1;
+            let mut degree = 0;
+
+            for ((edge_y, edge_x, direction), (dy, dx)) in
+                neighbours(y, x)
+                    .into_iter()
+                    .zip([(-1, 0), (0, -1), (1, 0), (0, 1)])
+            {
+                if connections[edge_y][edge_x][direction] == 1 {
+                    degree += 1;
+                    queue.push_back((
+                        y.checked_add_signed(dy).unwrap(),
+                        x.checked_add_signed(dx).unwrap(),
+                    ));
+                }
+            }
+            // A component is a closed loop if every cell has two connections.
+            closed &= degree == 2;
+        }
+
+        // A closed component can never join the remaining confirmed traces.
+        if closed && reached != traces.len() {
+            return false;
+        }
+    }
+
+    // A completed solution must contain a loop.
+    !complete || !traces.is_empty()
+}
+
+fn solve(connections: &mut [Vec<[i8; 2]>], changes: &mut Vec<(usize, usize, usize)>) -> bool {
+    if !propagate(connections, changes) {
+        return false;
+    }
+
+    let size = connections.len() - 1;
+    let unknown = (0..size)
+        .flat_map(|y| (0..size).flat_map(move |x| neighbours(y, x)))
+        .find(|&(y, x, direction)| connections[y][x][direction] == 0);
+
+    if let Some((y, x, direction)) = unknown {
+        if !valid_loops(connections, false) {
+            return false;
+        }
+        for value in [1, -1] {
+            let checkpoint = changes.len();
+            connections[y][x][direction] = value;
+            changes.push((y, x, direction));
+            if solve(connections, changes) {
+                return true;
+            }
+
+            // Undo the guess and all propagation in this branch. Every changed
+            // edge was previously unknown, so its original value was zero.
+            while changes.len() > checkpoint {
+                let (y, x, direction) = changes.pop().unwrap();
+                connections[y][x][direction] = 0;
+            }
+        }
+        false
+    } else {
+        valid_loops(connections, true)
     }
 }
 
@@ -189,7 +297,10 @@ fn part1(board: &[Vec<u8>]) -> usize {
     assert_square(board);
 
     let mut connections = connections(board);
-    propagate(&mut connections);
+    assert!(
+        propagate(&mut connections, &mut Vec::new()),
+        "inconsistent board"
+    );
     let reconstructed = reconstruct(&connections);
 
     cost(&reconstructed)
@@ -199,7 +310,10 @@ fn part2(board: &[Vec<u8>]) -> usize {
     assert_square(board);
 
     let mut connections = connections(board);
-    propagate(&mut connections);
+    assert!(
+        solve(&mut connections, &mut Vec::new()),
+        "no single-loop solution"
+    );
     let reconstructed = reconstruct(&connections);
 
     cost(&reconstructed)
