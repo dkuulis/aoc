@@ -2,15 +2,20 @@ use adv_code_2026::*;
 use anyhow::*;
 use code_timing_macros::time_snippet;
 use const_format::concatcp;
+use std::collections::HashSet;
 
 const DAY: &str = "11";
 const SAMPLE_FILE: &str = concatcp!("samples/", DAY, ".txt");
 const INPUT_FILE: &str = concatcp!("input/", DAY, ".txt");
 
 struct Instruction {
-    addition: bool,
-    argument: i64,
+    operation: Operation,
     condition: Condition,
+}
+
+enum Operation {
+    Addition(i64),
+    Reduction(i64),
 }
 
 enum Condition {
@@ -20,16 +25,14 @@ enum Condition {
 }
 
 fn parse_line(input: &str) -> Result<Instruction> {
-    let command = input
-        .strip_prefix("acc = ")
-        .expect(" missing acc command");
+    let command = input.strip_prefix("acc = ").expect(" missing acc command");
 
     let (operation, condition) = command.split_once(" if acc ").unwrap_or((command, "="));
 
-    let (addition, argument) = if let Some(a) = operation.strip_prefix("acc + ") {
-        (true, a.parse()?)
+    let operation = if let Some(a) = operation.strip_prefix("acc + ") {
+        Operation::Addition(a.parse()?)
     } else if let Some(a) = operation.strip_suffix(" - acc") {
-        (false, a.parse()?)
+        Operation::Reduction(a.parse()?)
     } else {
         unreachable!();
     };
@@ -42,11 +45,7 @@ fn parse_line(input: &str) -> Result<Instruction> {
         Condition::Always
     };
 
-    Ok(Instruction {
-        addition,
-        argument,
-        condition,
-    })
+    Ok(Instruction { operation, condition })
 }
 
 fn execute(instructions: &[Instruction], init: i64) -> i64 {
@@ -61,26 +60,63 @@ fn execute(instructions: &[Instruction], init: i64) -> i64 {
         if skip {
             continue;
         }
-        acc = if i.addition {
-            acc + i.argument
-        } else {
-            i.argument - acc
+        acc = match i.operation {
+            Operation::Addition(value) => acc + value,
+            Operation::Reduction(value) => value - acc,
         };
     }
 
     acc
 }
 
+fn backwards(instructions: &[Instruction], init: i64) -> HashSet<i64> {
+    let mut results = HashSet::from([init]);
+
+    for i in instructions.iter().rev() {
+        let mut updated = HashSet::<i64>::new();
+        for &acc in &results {
+            let previous = match i.operation {
+                Operation::Addition(value) => acc - value,
+                Operation::Reduction(value) => value - acc,
+            };
+            match i.condition {
+                Condition::Always => {
+                    updated.insert(previous);
+                }
+                Condition::GreaterThan(value) => {
+                    if previous > value {
+                        updated.insert(previous);
+                    }
+                    if acc <= value {
+                        updated.insert(acc);
+                    }
+                }
+                Condition::LessThan(value) => {
+                    if previous < value {
+                        updated.insert(previous);
+                    }
+                    if acc >= value {
+                        updated.insert(acc);
+                    }
+                }
+            }
+        }
+        results = updated;
+    }
+
+    results
+}
+
 fn parse(data: &[String]) -> Result<Vec<Instruction>> {
     data.iter().map(|line| parse_line(line)).collect()
 }
 
-fn part1(instructions: &[Instruction]) -> Result<i64> {
-    Ok(execute(instructions, 2026))
+fn part1(instructions: &[Instruction]) -> i64 {
+    execute(instructions, 2026)
 }
 
-fn part2(_instructions: &[Instruction]) -> Result<i64> {
-    Ok(0)
+fn part2(instructions: &[Instruction]) -> usize {
+    backwards(instructions, 2026).len()
 }
 
 fn main() -> Result<()> {
@@ -95,20 +131,20 @@ fn main() -> Result<()> {
     //region Part 1
     println!("=== Part 1 ===");
 
-    let actual = part1(&sample)?;
+    let actual = part1(&sample);
     assert_eq!(3545, actual, "sample");
 
-    let result = time_snippet!(part1(&input)?);
+    let result = time_snippet!(part1(&input));
     println!("Result = {result}");
     //endregion
 
     //region Part 2
     println!("\n=== Part 2 ===");
 
-    let actual = part2(&sample)?;
-    assert_eq!(0, actual);
+    let actual = part2(&sample);
+    assert_eq!(40, actual);
 
-    let result = time_snippet!(part2(&input)?);
+    let result = time_snippet!(part2(&input));
     println!("Result = {result}");
     //endregion
 
