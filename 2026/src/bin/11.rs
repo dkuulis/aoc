@@ -2,7 +2,7 @@ use adv_code_2026::*;
 use anyhow::*;
 use code_timing_macros::time_snippet;
 use const_format::concatcp;
-use std::collections::HashSet;
+use std::ops::RangeInclusive;
 
 const DAY: &str = "11";
 const SAMPLE_FILE: &str = concatcp!("samples/", DAY, ".txt");
@@ -22,6 +22,48 @@ enum Condition {
     Always,
     GreaterThan(i64),
     LessThan(i64),
+}
+
+#[derive(Debug, Default, PartialEq, Eq)]
+struct RangeSet {
+    // Sorted by start; ranges never overlap or touch (insertion merges them).
+    ranges: Vec<RangeInclusive<i64>>,
+}
+
+impl RangeSet {
+    // Keep ranges sorted, disjoint, and separated by at least one missing value.
+    fn insert(&mut self, range: RangeInclusive<i64>) {
+        if range.is_empty() {
+            return;
+        }
+
+        let (mut start, mut end) = range.into_inner();
+
+        // Skip ranges strictly before the new range, leaving a gap between them.
+        // Adding one includes adjacency; saturation avoids overflow at i64::MAX.
+        let first = self
+            .ranges
+            .partition_point(|range| range.end().saturating_add(1) < start);
+
+        let mut last = first;
+        // Absorb overlapping or adjacent ranges, extending the bounds as we go.
+        // An extended end may reach further ranges that must also be merged.
+        while last < self.ranges.len() && *self.ranges[last].start() <= end.saturating_add(1) {
+            start = start.min(*self.ranges[last].start());
+            end = end.max(*self.ranges[last].end());
+            last += 1;
+        }
+
+        // Replace the absorbed ranges, or insert at `first` if none were absorbed.
+        self.ranges.splice(first..last, [start..=end]);
+    }
+
+    fn len(&self) -> u128 {
+        self.ranges
+            .iter()
+            .map(|range| (i128::from(*range.end()) - i128::from(*range.start()) + 1) as u128)
+            .sum()
+    }
 }
 
 fn parse_line(input: &str) -> Result<Instruction> {
@@ -69,38 +111,56 @@ fn execute(instructions: &[Instruction], init: i64) -> i64 {
     acc
 }
 
-fn backwards(instructions: &[Instruction], init: i64) -> HashSet<i64> {
-    let mut results = HashSet::from([init]);
+fn backwards(instructions: &[Instruction], init: RangeInclusive<i64>) -> RangeSet {
+    let mut results = RangeSet::default();
+    results.insert(init);
 
     for i in instructions.iter().rev() {
-        let mut updated = HashSet::<i64>::new();
-        for &acc in &results {
-            let previous = match i.operation {
-                Operation::Addition(value) => acc - value,
-                Operation::Reduction(value) => value - acc,
+        let mut updated = RangeSet::default();
+        for acc in results.ranges {
+            let (start, end) = acc.into_inner();
+
+            // Wider bounds let us clip inverse operations to the i64 domain.
+            let (mut previous_start, mut previous_end) = match i.operation {
+                Operation::Addition(value) => (
+                    i128::from(start) - i128::from(value),
+                    i128::from(end) - i128::from(value),
+                ),
+                Operation::Reduction(value) => (
+                    i128::from(value) - i128::from(end),
+                    i128::from(value) - i128::from(start),
+                ),
             };
+
+            // The condition is evaluated BEFORE the operation. In reverse there
+            // are two possible paths: it ran (use the inverse bounds above), or
+            // it was skipped (the accumulator stayed within start..=end).
             match i.condition {
-                Condition::Always => {
-                    updated.insert(previous);
-                }
+                // Unconditional instructions only have the path where they ran.
+                Condition::Always => {}
                 Condition::GreaterThan(value) => {
-                    if previous > value {
-                        updated.insert(previous);
-                    }
-                    if acc <= value {
-                        updated.insert(acc);
-                    }
+                    // Ran: keep inverse values > value; inclusive bounds need +1.
+                    previous_start = previous_start.max(i128::from(value) + 1);
+                    // Skipped: keep unchanged values <= value.
+                    updated.insert(start..=end.min(value));
                 }
                 Condition::LessThan(value) => {
-                    if previous < value {
-                        updated.insert(previous);
-                    }
-                    if acc >= value {
-                        updated.insert(acc);
-                    }
+                    // Ran: keep inverse values < value; inclusive bounds need -1.
+                    previous_end = previous_end.min(i128::from(value) - 1);
+                    // Skipped: keep unchanged values >= value.
+                    updated.insert(start.max(value)..=end);
                 }
             }
+
+            // Add the path where the instruction ran, after clipping to i64.
+            // Either path may be empty; insertion merges any overlap between them.
+            previous_start = previous_start.max(i128::from(i64::MIN));
+            previous_end = previous_end.min(i128::from(i64::MAX));
+            if previous_start <= previous_end {
+                updated.insert(previous_start as i64..=previous_end as i64);
+            }
         }
+
         results = updated;
     }
 
@@ -115,8 +175,8 @@ fn part1(instructions: &[Instruction]) -> i64 {
     execute(instructions, 2026)
 }
 
-fn part2(instructions: &[Instruction]) -> usize {
-    backwards(instructions, 2026).len()
+fn part2(instructions: &[Instruction]) -> u128 {
+    backwards(instructions, 2026..=2026).len()
 }
 
 fn main() -> Result<()> {
