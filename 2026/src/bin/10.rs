@@ -18,8 +18,8 @@ fn parse(filename: impl AsRef<Path>) -> Result<Vec<Vec<Vec<u8>>>> {
         .collect())
 }
 
-fn _print(board: &[Vec<u8>]) {
-    for row in board {
+fn _print(map: &[Vec<u8>]) {
+    for row in map {
         for &c in row {
             print!("{}", c as char);
         }
@@ -27,13 +27,13 @@ fn _print(board: &[Vec<u8>]) {
     }
 }
 
-fn distance(y: usize, x: usize, board: &[Vec<u8>]) -> Option<usize> {
-    let mut visited: Vec<Vec<bool>> = board.iter().map(|row| vec![false; row.len()]).collect();
+fn distance(y: usize, x: usize, map: &[Vec<u8>]) -> Option<usize> {
+    let mut visited: Vec<Vec<bool>> = map.iter().map(|row| vec![false; row.len()]).collect();
     visited[y][x] = true;
     let mut queue = VecDeque::from([(y, x, 0)]);
 
     while let Some((y, x, steps)) = queue.pop_front() {
-        if board[y][x] == b'S' {
+        if map[y][x] == b'S' {
             return Some(steps);
         }
 
@@ -41,7 +41,7 @@ fn distance(y: usize, x: usize, board: &[Vec<u8>]) -> Option<usize> {
             // Enclosing '#' walls keep queued cells away from the board edges.
             let ny = y.checked_add_signed(dy).unwrap();
             let nx = x.checked_add_signed(dx).unwrap();
-            let cell = board[ny][nx];
+            let cell = map[ny][nx];
             if !visited[ny][nx] && matches!(cell, b'.' | b'S') {
                 visited[ny][nx] = true;
                 queue.push_back((ny, nx, steps + 1));
@@ -52,8 +52,8 @@ fn distance(y: usize, x: usize, board: &[Vec<u8>]) -> Option<usize> {
     None
 }
 
-fn part1(board: &[Vec<u8>]) -> usize {
-    board
+fn part1(map: &[Vec<u8>]) -> usize {
+    map
         .iter()
         .enumerate()
         .map(|(y, row)| {
@@ -61,7 +61,7 @@ fn part1(board: &[Vec<u8>]) -> usize {
                 .enumerate()
                 .filter_map(|(x, &c)| {
                     if c == b'@' {
-                        distance(y, x, board)
+                        distance(y, x, map)
                     } else {
                         None
                     }
@@ -71,7 +71,7 @@ fn part1(board: &[Vec<u8>]) -> usize {
         .sum::<usize>()
 }
 
-fn part2(_board: &[Vec<u8>]) -> usize {
+fn part2(_map: &[Vec<u8>]) -> usize {
     0
 }
 
