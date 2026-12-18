@@ -63,6 +63,7 @@ fn distances(map: &[Vec<u8>]) -> Vec<Vec<usize>> {
             }
         }
     }
+
     distances
 }
 
@@ -78,6 +79,7 @@ fn part1(map: &[Vec<u8>]) -> usize {
 
 fn part2(map: &[Vec<u8>]) -> usize {
     let distances = distances(map);
+
     let mut target = Vec::new();
     let mut start = Vec::new();
     for (y, row) in map.iter().enumerate() {
@@ -106,7 +108,7 @@ fn part2(map: &[Vec<u8>]) -> usize {
             (y, x)
         })
         .collect();
-    
+
     let heuristic = |state: &[(usize, usize)]| {
         state
             .iter()
@@ -119,9 +121,12 @@ fn part2(map: &[Vec<u8>]) -> usize {
     let mut best = HashMap::from([(start, 0)]);
 
     while let Some(Reverse((_, _, moves, state))) = frontier.pop() {
+        // Skip outdated entries when a shorter route to this state was found.
         if best.get(&state) != Some(&moves) {
             continue;
         }
+        
+        // Finished
         if state == target {
             return moves;
         }
